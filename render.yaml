@@ -1,0 +1,41 @@
+services:
+  - type: web
+    name: solana-247-trading-bot
+    runtime: python
+    plan: starter
+    rootDir: .
+    buildCommand: pip install -r requirements.txt
+    startCommand: python tg_bot/main.py
+    healthCheckPath: /health
+    envVars:
+      - key: MODE
+        value: paper
+      - key: AUTOTRADE
+        value: "true"
+      - key: CHAINS
+        value: solana,ethereum,base,bsc,arbitrum
+      - key: PAPER_STARTING_BALANCE
+        value: "1000"
+      - key: TRADE_AMOUNT
+        value: "25"
+      - key: RISK_PER_TRADE_PCT
+        value: "1"
+      - key: MAX_DRAWDOWN_PCT
+        value: "12"
+      - key: MAX_DAILY_LOSS
+        value: "50"
+      - key: MAX_DAILY_LOSS_PCT
+        value: "5"
+      - key: MAX_POSITIONS
+        value: "3"
+      - key: SCAN_INTERVAL_SECONDS
+        value: "120"
+      - key: MONITOR_INTERVAL_SECONDS
+        value: "30"
+      - key: LOG_LEVEL
+        value: INFO
+      # Add these in the Render dashboard as Secret env vars (never commit):
+      # - key: TELEGRAM_BOT_TOKEN
+      #   sync: false
+      # - key: TELEGRAM_CHAT_ID
+      #   sync: false

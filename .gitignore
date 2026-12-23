@@ -1,0 +1,25 @@
+# Secrets and local state (NEVER commit)
+.env
+.env.*
+!.env.example
+*/.env
+*/.env.*
+!*/.env.example
+.envTG BOT.txt
+*.key
+*.pem
+solana_private_key*
+
+# Local demo trading state
+state.json
+state.json.tmp
+tg_state.json
+tg_state.json.tmp
+*.log
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.Python

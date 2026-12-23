@@ -1,0 +1,5 @@
+requests>=2.31.0,<3
+
+# Optional, only for MODE=live Solana signing via Jupiter:
+# solders>=0.23
+# base58>=2.1
