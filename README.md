@@ -45,9 +45,10 @@ Verify on GitHub that there is **no `.env`** file.
 3. Deploy. Check Logs until you see: `Bot online | PAPER demo (real prices)`.
 4. In Telegram send `/status` and `/balance`.
 
-Because the free Render tier can sleep after inactivity, use a free uptime monitor
-(e.g. UptimeRobot) to ping `https://<your-service>.onrender.com/health` every 5–10 minutes,
-or use a paid/always-on plan (Render Starter / Railway / small VPS).
+`render.yaml` uses the **Free** plan (no card needed, but the service sleeps after
+~15 min of inactivity). For true 24/7 on Free, set up a free monitor (e.g. UptimeRobot)
+to ping `https://<your-service>.onrender.com/health` every 5–10 minutes so it stays awake.
+Upgrade to Starter / Railway / VPS later if you want always-on without a keep-alive ping.
 
 ## Telegram commands
 `/balance` `/positions` `/status` `/stats` `/hold [token]` `/buy <token> [usd]`
