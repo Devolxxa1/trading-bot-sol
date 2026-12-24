@@ -92,6 +92,24 @@ class ApiClient:
             raise last_exc
         return None
 
+    def post_multipart(
+        self,
+        url: str,
+        *,
+        data: dict[str, Any] | None = None,
+        files: dict[str, Any] | None = None,
+        timeout: float | None = None,
+    ) -> Any:
+        """POST multipart/form-data (used for Telegram sendPhoto)."""
+        response = self.session.post(
+            url,
+            data=data or {},
+            files=files,
+            timeout=timeout if timeout is not None else self.timeout,
+        )
+        response.raise_for_status()
+        return response.json()
+
     def clear_cache(self) -> None:
         with self._lock:
             self._cache.clear()

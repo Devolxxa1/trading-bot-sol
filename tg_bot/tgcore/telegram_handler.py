@@ -230,9 +230,21 @@ class TelegramController:
                 self.bot._last_rug_check[pos.mint] = __import__('time').time()
                 self.bot.notifier.trade(
                     f"✅ BOUGHT {pos.symbol} ({getattr(pos,'chain_id','?')})\n"
-                    f"Amount: {fill.amount_quote:.4f} {self.core_cfg.quote_symbol} @ \n"
+                    f"Amount: {fill.amount_quote:.4f} {self.core_cfg.quote_symbol} @ {pos.entry_price_usd:.10f} USD\n"
                     f"Mode: FORCEBUY (rug gate bypassed)\n"
-                    f"Targets: {format_ladder(pos)}"
+                    f"Targets: {format_ladder(pos)}",
+                    card={
+                        "side": "BUY",
+                        "symbol": pos.symbol,
+                        "chain": getattr(pos, "chain_id", "solana"),
+                        "mint": pos.mint,
+                        "entry_usd": pos.entry_price_usd,
+                        "amount_usd": fill.amount_quote,
+                        "mode": self.core_cfg.mode,
+                        "quote_symbol": self.core_cfg.quote_symbol,
+                        "image_url": getattr(pos, "image_url", ""),
+                        "reason": "FORCEBUY (rug gate bypassed)",
+                    },
                 )
             except Exception as exc:
                 return f"Buy failed: {exc}"

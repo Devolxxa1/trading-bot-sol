@@ -1,4 +1,5 @@
 requests>=2.31.0,<3
+Pillow>=9.5,<12
 
 # Optional, only for MODE=live Solana signing via Jupiter:
 # solders>=0.23

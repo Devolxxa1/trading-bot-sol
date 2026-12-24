@@ -161,6 +161,7 @@ class Position:
     close_reason: str = ""
     realized_quote: float = 0.0
     remaining_tokens: float = 0.0
+    image_url: str = ""
     history: list[dict[str, Any]] = field(default_factory=list)
 
     @property

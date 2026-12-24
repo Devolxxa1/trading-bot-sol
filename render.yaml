@@ -34,6 +34,8 @@ services:
         value: "30"
       - key: LOG_LEVEL
         value: INFO
+      - key: TRADE_CARD_IMAGES
+        value: "true"
       # Add these in the Render dashboard as Secret env vars (never commit):
       # - key: TELEGRAM_BOT_TOKEN
       #   sync: false

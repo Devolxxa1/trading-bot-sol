@@ -27,6 +27,7 @@ class FakeClient:
 
     def __init__(self, responses: dict[str, object] | None = None):
         self.responses = responses or {}
+        self.photo_calls: list[tuple[str, dict, dict]] = []
 
     def get(self, url: str, **kwargs):
         for key, value in self.responses.items():
@@ -35,6 +36,10 @@ class FakeClient:
         return None
 
     def post(self, url: str, **kwargs):
+        return {"ok": True}
+
+    def post_multipart(self, url: str, *, data=None, files=None, **kwargs):
+        self.photo_calls.append((url, data or {}, files or {}))
         return {"ok": True}
 
 
@@ -337,6 +342,118 @@ class PaperLifecycleTests(unittest.TestCase):
             self.assertEqual(pos.status, "CLOSED")
             self.assertEqual(pos.close_reason[:8], "RUG EXIT")
             self.assertIn(pos.mint, bot.portfolio.blacklist)
+
+
+class TradeCardTests(unittest.TestCase):
+    def setUp(self):
+        from core import trade_card
+
+        self.card_mod = trade_card
+        self._orig_logo = trade_card._load_logo
+        trade_card._load_logo = lambda *a, **kw: None  # keep tests offline
+
+    def tearDown(self):
+        self.card_mod._load_logo = self._orig_logo
+
+    def test_card_renders_png_for_win_and_loss(self):
+        from core.trade_card import build_trade_card
+
+        win = build_trade_card(
+            symbol="PEPEX", chain="solana", side="SELL",
+            pnl_pct=12.4, pnl_usd=3.1, entry_usd=0.00001, exit_usd=0.00001124,
+            reason="TP1 hit", mode="PAPER", mint="MintAAA",
+        )
+        loss = build_trade_card(
+            symbol="PEPEX", chain="solana", side="SELL",
+            pnl_pct=-12.4, pnl_usd=-3.1, entry_usd=0.00001, exit_usd=0.00000876,
+            reason="Stop loss", mode="PAPER", mint="MintAAA",
+        )
+        self.assertTrue(win and win.startswith(b"\x89PNG"))
+        self.assertTrue(loss and loss.startswith(b"\x89PNG"))
+
+        from io import BytesIO
+        from PIL import Image
+
+        def count_green_red(png):
+            img = Image.open(BytesIO(png)).convert("RGB")
+            px = list(img.crop((150, 220, 750, 330)).getdata())
+            g = sum(1 for r, gr, b in px if gr > 150 and gr > r + 60)
+            rd = sum(1 for r, gr, b in px if r > 180 and r > gr + 60)
+            return g, rd
+
+        g_win, r_win = count_green_red(win)
+        g_loss, r_loss = count_green_red(loss)
+        self.assertGreater(g_win, r_win)
+        self.assertGreater(r_loss, g_loss)
+
+    def test_card_returns_none_without_pillow(self):
+        from core import trade_card
+
+        orig = trade_card.HAS_PILLOW
+        trade_card.HAS_PILLOW = False
+        try:
+            self.assertIsNone(trade_card.build_trade_card(symbol="X"))
+        finally:
+            trade_card.HAS_PILLOW = orig
+
+    def test_notifier_sends_photo_with_pl_caption(self):
+        from core.notifier import Notifier
+
+        client = FakeClient()
+        cfg = make_cfg(telegram_bot_token="TEST", telegram_chat_id="12345")
+        notifier = Notifier(cfg, client)
+        notifier.trade(
+            "🟢 WIN SOLD PEPEX | P/L: +3.1000 USD (+12.40%)",
+            card={
+                "symbol": "PEPEX", "chain": "solana", "side": "SELL",
+                "pnl_pct": 12.4, "pnl_usd": 3.1, "entry_usd": 0.00001,
+                "exit_usd": 0.00001124, "reason": "TP1 hit", "mint": "MintAAA",
+            },
+        )
+        self.assertEqual(len(client.photo_calls), 1)
+        url, data, files = client.photo_calls[0]
+        self.assertTrue(url.endswith("/sendPhoto"))
+        self.assertIn("+12.40%", data["caption"])
+        self.assertIn("photo", files)
+        self.assertTrue(files["photo"][1].startswith(b"\x89PNG"))
+
+    def test_notifier_falls_back_to_text_if_card_unavailable(self):
+        import core.notifier as notifier_mod
+
+        orig = notifier_mod.build_trade_card
+        notifier_mod.build_trade_card = lambda **kw: None
+        try:
+            client = FakeClient()
+            cfg = make_cfg(telegram_bot_token="TEST", telegram_chat_id="12345")
+            notifier_mod.Notifier(cfg, client).trade("✅ BOUGHT X", card={"symbol": "X"})
+            self.assertEqual(len(client.photo_calls), 0)
+        finally:
+            notifier_mod.build_trade_card = orig
+
+    def test_execute_sell_includes_pl_percent_in_alert_and_card(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = make_cfg(
+                data_file=os.path.join(tmp, "state.json"),
+                telegram_bot_token="TEST",
+                telegram_chat_id="12345",
+            )
+            client = FakeClient()
+            bot = MemeCoinBot(cfg, client)
+            bot._current_quote_usd = lambda: 150.0
+            snap = make_snap()
+            from core.models import Decision, RugReport
+
+            rug = RugReport(mint=snap.mint, score=5, verdict="SAFE")
+            research = bot.researcher.research(snap, rug)
+            decision = Decision(snap.mint, snap.symbol, "ENTER", 85, ["test"], [], snap, rug, research)
+            pos = bot.execute_buy(decision, 150.0)
+            self.assertEqual(len(client.photo_calls), 1)
+
+            higher = make_snap(price_usd=snap.price_usd * 1.25)
+            bot.execute_sell(pos, 100.0, higher.price_usd / 150.0, "manual test sell")
+            self.assertEqual(len(client.photo_calls), 2)
+            self.assertIn("%", client.photo_calls[1][1]["caption"])
+            self.assertIn("+", client.photo_calls[1][1]["caption"])
 
 
 def run_selftest() -> int:

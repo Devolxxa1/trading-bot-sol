@@ -215,6 +215,11 @@ class Portfolio:
             initial_liquidity_usd=snap.liquidity_usd,
             peak_liquidity_usd=snap.liquidity_usd,
             remaining_tokens=fill.tokens,
+            image_url=str(
+                (snap.info or {}).get("imageUrl")
+                or (snap.info or {}).get("icon")
+                or ""
+            ),
             targets=build_targets(fill.price_quote, self.cfg.ladder),
             history=[{"side": "BUY", **fill.__dict__}],
         )

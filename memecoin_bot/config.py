@@ -144,6 +144,7 @@ class Config:
     # Notifications
     telegram_bot_token: str = env_str("TELEGRAM_BOT_TOKEN", "")
     telegram_chat_id: str = env_str("TELEGRAM_CHAT_ID", "")
+    trade_card_images: bool = env_bool("TRADE_CARD_IMAGES", True)
     log_level: str = env_str("LOG_LEVEL", "INFO").upper()
 
     # HTTP

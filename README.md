@@ -50,6 +50,13 @@ Verify on GitHub that there is **no `.env`** file.
 to ping `https://<your-service>.onrender.com/health` every 5–10 minutes so it stays awake.
 Upgrade to Starter / Railway / VPS later if you want always-on without a keep-alive ping.
 
+## Trade result images
+Every buy/sell alert includes a PNG receipt card showing the coin's image,
+chain, and big P/L percentage (e.g. `+12.40%` green / `-8.30%` red), plus entry,
+exit, and USD P/L. Set `TRADE_CARD_IMAGES=false` to send text-only alerts.
+Coin icon comes from DexScreener pair info, falling back to DexScreener token
+OG art, then a generated symbol badge.
+
 ## Telegram commands
 `/balance` `/positions` `/status` `/stats` `/hold [token]` `/buy <token> [usd]`
 `/sell <token> [pct]` `/scan [n]` `/research <token>` `/rug <token>`

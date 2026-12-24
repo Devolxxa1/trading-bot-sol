@@ -85,9 +85,21 @@ class MemeCoinBot:
             self._last_rug_check[position.mint] = time.time()
             self.notifier.trade(
                 f"✅ BOUGHT {position.symbol} ({getattr(position,'chain_id','?')})\n"
-                f"Amount: {fill.amount_quote:.4f} {self.cfg.quote_symbol} @ \n"
+                f"Amount: {fill.amount_quote:.4f} {self.cfg.quote_symbol} @ {position.entry_price_usd:.10f} USD\n"
                 f"Score: {decision.score:.0f} | Rug: {decision.rug.score:.0f} ({decision.rug.verdict})\n"
-                f"Targets: {format_ladder(position)}"
+                f"Targets: {format_ladder(position)}",
+                card={
+                    "side": "BUY",
+                    "symbol": position.symbol,
+                    "chain": getattr(position, "chain_id", "solana"),
+                    "mint": position.mint,
+                    "entry_usd": position.entry_price_usd,
+                    "amount_usd": fill.amount_quote,
+                    "mode": self.cfg.mode,
+                    "quote_symbol": self.cfg.quote_symbol,
+                    "image_url": getattr(position, "image_url", ""),
+                    "reason": f"Score {decision.score:.0f} | Rug {decision.rug.score:.0f}",
+                },
             )
             return position
         except Exception as exc:
@@ -101,13 +113,30 @@ class MemeCoinBot:
         fill = self.executor.sell(position, sell_pct, price_usd, quote_usd, reason)
         result = self.portfolio.record_sell(position, fill, reason)
         mult = price_quote / position.entry_price if position.entry_price else 0.0
+        cost_basis = position.entry_amount * (fill.tokens / max(position.entry_tokens, 1e-18))
+        pnl_pct = (result["pnl"] / cost_basis * 100.0) if cost_basis > 0 else 0.0
         icon = "🟢" if result["pnl"] >= 0 else "🔴"
         tag = "WIN" if result["pnl"] >= 0 else "LOSS"
         self.notifier.trade(
             f"{icon} {tag} SOLD {sell_pct:.0f}% {position.symbol} ({getattr(position,'chain_id','?')})\n"
             f"Price: {mult:.2f}x | Got: {fill.amount_quote:.4f} {self.cfg.quote_symbol}\n"
-            f"P/L: {result['pnl']:+.4f} {self.cfg.quote_symbol}\n"
-            f"Reason: {reason}"
+            f"P/L: {result['pnl']:+.4f} {self.cfg.quote_symbol} ({pnl_pct:+.2f}%)\n"
+            f"Reason: {reason}",
+            card={
+                "side": "SELL",
+                "symbol": position.symbol,
+                "chain": getattr(position, "chain_id", "solana"),
+                "mint": position.mint,
+                "pnl_pct": pnl_pct,
+                "pnl_usd": result["pnl"],
+                "entry_usd": position.entry_price_usd or position.entry_price,
+                "exit_usd": price_usd,
+                "sold_pct": sell_pct,
+                "mode": self.cfg.mode,
+                "quote_symbol": self.cfg.quote_symbol,
+                "image_url": getattr(position, "image_url", ""),
+                "reason": reason,
+            },
         )
 
     def scan_once(self, execute: bool = True) -> list[Decision]:
