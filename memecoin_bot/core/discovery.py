@@ -103,6 +103,13 @@ class DiscoveryModule:
     def __init__(self, client: ApiClient | None = None, cfg=None):
         self.client = client or ApiClient()
         self.cfg = cfg or CFG
+        self._search_cursor: int = 0
+
+    _MAJOR_MEME_QUERIES: tuple[str, ...] = (
+        "BONK", "WIF", "PEPE", "POPCAT", "FARTCOIN", "PENGU",
+        "SPX", "BRETT", "MOG", "PNUT", "GOAT", "FLOKI", "DOGE",
+        "ACT", "AI16Z", "TRUMP", "SHIB", "JELLYJELLY", "MEW", "BOME",
+    )
 
     @property
     def allowed_chains(self) -> set[str]:
@@ -160,7 +167,34 @@ class DiscoveryModule:
             except Exception as exc:
                 log.warning("Discovery source %s unavailable: %s", path, exc)
 
-        # Fallback: search endpoint returns active pairs.
+        # Always mix in active/major meme searches (not only when boosts are empty)
+        # so established, liquid movers are scanned alongside brand-new boosts.
+        search_pairs: list[TokenSnapshot] = []
+        if bool(getattr(self.cfg, "discover_majors", True)):
+            queries = list(self._MAJOR_MEME_QUERIES)
+            batch_q = [queries[(self._search_cursor + i) % len(queries)] for i in range(4)]
+            self._search_cursor = (self._search_cursor + 4) % len(queries)
+            for q in batch_q:
+                try:
+                    data = self.client.get(DEXSCREENER + "/latest/dex/search", params={"q": q})
+                    for pair in (data or {}).get("pairs", []) or []:
+                        snap = parse_pair(pair, self.allowed_chains)
+                        if snap:
+                            search_pairs.append(snap)
+                except Exception as exc:
+                    log.debug("Major search %s unavailable: %s", q, exc)
+            # Keep top liquid pair per found major token so we don't starve boosts.
+            top_by_mint: dict[str, TokenSnapshot] = {}
+            for sp in search_pairs:
+                key = f"{sp.chain_id}:{sp.mint.lower()}"
+                cur = top_by_mint.get(key)
+                if cur is None or sp.liquidity_usd > cur.liquidity_usd:
+                    top_by_mint[key] = sp
+            top_majors = sorted(top_by_mint.values(), key=lambda s: s.volume_24h_usd, reverse=True)[:40]
+            for sp in top_majors:
+                found.append((sp.chain_id, sp.mint))
+
+        # Fallback: generic chain search if all discovery sources failed.
         if not found:
             for chain in sorted(self.allowed_chains):
                 query = "SOL" if chain == "solana" else "ETH"
@@ -249,7 +283,7 @@ class DiscoveryModule:
         age = snap.age_minutes
         if age and age < self.cfg.min_pair_age_minutes:
             return False, f"pair too new ({age:.1f} min)"
-        if age and age > self.cfg.max_pair_age_hours * 60:
+        if self.cfg.max_pair_age_hours > 0 and age and age > self.cfg.max_pair_age_hours * 60:
             return False, f"pair too old ({age / 60:.1f} h)"
         return True, "market filters ok"
 

@@ -270,6 +270,43 @@ class TenAgentDeskTests(unittest.TestCase):
         self.assertFalse(any("performance guard" in v for v in vetoes))
         self.assertEqual(cfg.slippage_bps, 150)
 
+    def test_scout_includes_major_coins_and_drawdown_uses_equity(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = make_cfg(
+                data_file=os.path.join(tmp, "dd.json"),
+                paper_starting_balance=100.0,
+                trade_amount=40.0,
+                max_pair_age_hours=720,
+                discover_majors=True,
+            )
+            client = FakeClient(
+                {
+                    "/token-boosts/latest/v1": [{"chainId": "solana", "tokenAddress": "BoostMint1"}],
+                    "/latest/dex/search": {
+                        "pairs": [
+                            raw_pair(
+                                baseToken={"address": "BonkMint1", "symbol": "BONK", "name": "Bonk"},
+                                liquidity={"usd": 500_000},
+                                volume={"m5": 50_000, "h1": 400_000, "h24": 5_000_000},
+                            )
+                        ]
+                    },
+                }
+            )
+            bot = MemeCoinBot(cfg, client)
+            addrs = bot.discovery.collect_addresses()
+            self.assertIn(("solana", "BoostMint1"), addrs)
+            self.assertIn(("solana", "BonkMint1"), addrs)
+
+            # Opening a $40 position on $100 equity must NOT report 40% drawdown.
+            from core.executor import Fill
+
+            fill = Fill("BUY", "M1", "BONK", 40.0, 400.0, 0.1, 0.1, "PAPER-1")
+            bot.portfolio.record_buy(fill, make_snap(mint="M1", symbol="BONK"))
+            ctx = bot.portfolio.gate_context()
+            self.assertAlmostEqual(ctx["equity"], 100.0, places=2)
+            self.assertAlmostEqual(ctx["drawdown_pct"], 0.0, places=2)
+
 
 if __name__ == "__main__":
     unittest.main()

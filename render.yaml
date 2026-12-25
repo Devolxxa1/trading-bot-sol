@@ -27,11 +27,23 @@ services:
       - key: MAX_DAILY_LOSS_PCT
         value: "5"
       - key: MAX_POSITIONS
-        value: "3"
+        value: "4"
       - key: SCAN_INTERVAL_SECONDS
-        value: "120"
-      - key: MONITOR_INTERVAL_SECONDS
         value: "30"
+      - key: MONITOR_INTERVAL_SECONDS
+        value: "10"
+      - key: SLIPPAGE_BPS
+        value: "150"
+      - key: LOSS_COOLDOWN_MINUTES
+        value: "10"
+      - key: MAX_PAIR_AGE_HOURS
+        value: "720"
+      - key: DISCOVER_MAJORS
+        value: "true"
+      - key: TARGET_MODE
+        value: dynamic
+      - key: STRICT_MODE
+        value: "true"
       - key: LOG_LEVEL
         value: INFO
       - key: TRADE_CARD_IMAGES

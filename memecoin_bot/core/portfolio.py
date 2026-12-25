@@ -108,13 +108,14 @@ class Portfolio:
             mint for mint, info in self.blacklist.items() if float(info.get("until", 0)) > now
         }
         daily = self.state["daily"]
-        peak = max(float(self.state.get("peak_balance", self.balance)), 1e-9)
-        drawdown_pct = max(0.0, (peak - self.balance) / peak * 100.0)
+        eq = self.equity()
+        peak = max(float(self.state.get("peak_balance", eq)), eq, 1e-9)
+        drawdown_pct = max(0.0, (peak - eq) / peak * 100.0)
         daily_loss = max(0.0, -float(daily.get("pnl", 0.0)))
         st = self.stats()
         return {
             "balance": self.balance,
-            "equity": self.balance,
+            "equity": eq,
             "open_positions": self.open_positions,
             "held_mints": {p.mint for p in self.open_positions},
             "blacklist": active_blacklist,
@@ -159,19 +160,19 @@ class Portfolio:
         self.save()
 
     def _sync_peak(self) -> None:
-        bal = self.balance
-        peak = float(self.state.get("peak_balance", bal))
-        if bal > peak:
-            self.state["peak_balance"] = bal
+        eq = self.equity()
+        peak = float(self.state.get("peak_balance", eq))
+        if eq > peak:
+            self.state["peak_balance"] = eq
 
     def equity(self, quote_usd: float = 1.0) -> float:
-        # Approx equity = cash + cost basis of open positions (conservative; no mark-to-market needed for risk gates)
+        # Equity = cash + cost basis of open positions (prevents open trades from faking drawdown)
         open_cost = sum(float(p.entry_amount) * (float(p.remaining_tokens) / max(float(p.entry_tokens), 1e-18)) for p in self.open_positions)
         return self.balance + open_cost
 
     def drawdown_pct(self) -> float:
-        peak = max(float(self.state.get("peak_balance", self.cfg.paper_starting_balance)), 1e-9)
-        eq = self.balance  # cash-based drawdown; conservative
+        eq = self.equity()
+        peak = max(float(self.state.get("peak_balance", self.cfg.paper_starting_balance)), eq, 1e-9)
         return max(0.0, (peak - eq) / peak * 100.0)
 
     def stats(self) -> dict[str, Any]:

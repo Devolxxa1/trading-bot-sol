@@ -105,7 +105,7 @@ class Config:
     max_drawdown_pct: float = env_float("MAX_DRAWDOWN_PCT", 12.0)  # halt if equity drawdown exceeds
     risk_per_trade_pct: float = env_float("RISK_PER_TRADE_PCT", 1.0)  # max risk per trade (% equity)
     max_consecutive_losses: int = max(1, env_int("MAX_CONSECUTIVE_LOSSES", 3))
-    loss_cooldown_minutes: int = max(0, env_int("LOSS_COOLDOWN_MINUTES", 30))
+    loss_cooldown_minutes: int = max(0, env_int("LOSS_COOLDOWN_MINUTES", 10))
     reserve_amount: float = env_float("RESERVE_AMOUNT", 5.0)  # USD reserved
     min_trades_for_stats: int = max(1, env_int("MIN_TRADES_FOR_STATS", 20))
 
@@ -114,7 +114,8 @@ class Config:
     min_volume_24h_usd: float = env_float("MIN_VOLUME_24H_USD", 20_000)
     min_volume_5m_usd: float = env_float("MIN_VOLUME_5M_USD", 1_000)
     min_pair_age_minutes: float = env_float("MIN_PAIR_AGE_MINUTES", 3)
-    max_pair_age_hours: float = env_float("MAX_PAIR_AGE_HOURS", 72)
+    max_pair_age_hours: float = env_float("MAX_PAIR_AGE_HOURS", 720)  # 30 days (0 = no max age)
+    discover_majors: bool = env_bool("DISCOVER_MAJORS", True)
     max_candidates_per_scan: int = max(1, env_int("MAX_CANDIDATES_PER_SCAN", 20))
     scan_interval_seconds: int = max(10, env_int("SCAN_INTERVAL_SECONDS", 30))
     monitor_interval_seconds: int = max(5, env_int("MONITOR_INTERVAL_SECONDS", 10))
