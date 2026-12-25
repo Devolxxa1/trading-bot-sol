@@ -71,8 +71,8 @@ class TGConfig:
     fomo_api_key: str = env_str("FOMO_API_KEY", "")
     data_file: str = env_str("DATA_FILE", os.path.join(BASE_DIR, "tg_state.json"))
     autotrade: bool = env_bool("AUTOTRADE", True)
-    scan_interval_seconds: int = max(20, env_int("SCAN_INTERVAL_SECONDS", 120))
-    monitor_interval_seconds: int = max(10, env_int("MONITOR_INTERVAL_SECONDS", 30))
+    scan_interval_seconds: int = max(10, env_int("SCAN_INTERVAL_SECONDS", 30))
+    monitor_interval_seconds: int = max(5, env_int("MONITOR_INTERVAL_SECONDS", 10))
     alert_on_hold_change: bool = env_bool("ALERT_ON_HOLD_CHANGE", True)
     port: int = env_int("PORT", 10000)
     log_level: str = env_str("LOG_LEVEL", "INFO").upper()
@@ -122,8 +122,15 @@ class TGConfig:
             max_rug_score=env_float("MEME_MAX_RUG_SCORE", 30),
             min_research_score=env_float("MEME_MIN_RESEARCH_SCORE", 55),
             max_positions=env_int("MAX_POSITIONS", 4),
+            target_mode=env_str("TARGET_MODE", "dynamic").lower(),
+            strict_mode=env_bool("STRICT_MODE", True),
+            min_txns_5m=env_int("MIN_TXNS_5M", 12),
+            min_entry_score=env_float("MIN_ENTRY_SCORE", 72),
+            max_price_change_5m_pct=env_float("MAX_PRICE_CHANGE_5M_PCT", 65),
             stop_loss_pct=env_float("STOP_LOSS_PCT", 18),
-            breakeven_trigger_pct=env_float("BREAKEVEN_TRIGGER_PCT", 35),
+            breakeven_trigger_pct=env_float("BREAKEVEN_TRIGGER_PCT", 25),
+            trailing_stop_pct=env_float("TRAILING_STOP_PCT", 16),
+            momentum_fade_exit=env_bool("MOMENTUM_FADE_EXIT", True),
             max_top_wallet_pct=env_float("MAX_TOP_WALLET_PCT", 10),
             max_clip_pct=env_float("MAX_CLIP_PCT", 45.0),
             max_daily_loss_pct=env_float("MAX_DAILY_LOSS_PCT", 5.0),

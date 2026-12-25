@@ -17,8 +17,10 @@ for p in (PARENT_DIR, MEME_DIR, TG_DIR):
         sys.path.insert(0, p)
 
 from core.bot import MemeCoinBot
+from core.dynamic_targets import plan_dynamic_targets
 from core.journal import AGENT_SPECS
-from core.models import Position, RugReport
+from core.models import Decision, Position, RugReport
+from core.position_monitor import PositionMonitor
 from core.risk_guard import RiskGuard
 from core.rug_scanner import RugScanner
 from core.signal_engine import SignalEngine
@@ -198,7 +200,59 @@ class TenAgentDeskTests(unittest.TestCase):
             self.assertIn("CHIEF", ctrl.handle("/agents"))
             self.assertIn("Desk Log", ctrl.handle("/log 5"))
             self.assertIn("RISK Limits", ctrl.handle("/risk"))
+            self.assertIn("FIXED", ctrl.handle("/targets fixed"))
+            self.assertIn("DYNAMIC", ctrl.handle("/targets dynamic"))
             self.assertIn("10-Agent Memecoin Desk", DASHBOARD_HTML)
+
+    def test_dynamic_targets_adapt_to_setup(self):
+        # Bullish lower-liq meme gets wider runner than deep-liq risky utility
+        meme = make_snap(liquidity_usd=30_000, volume_24h_usd=450_000, buys_5m=120, sells_5m=45)
+        util = make_snap(liquidity_usd=350_000, volume_24h_usd=500_000, buys_5m=60, sells_5m=52)
+        clean_rug = RugReport(mint=meme.mint, score=4, verdict="SAFE")
+        risky_rug = RugReport(mint=util.mint, score=22, verdict="CAUTION")
+        sig = SignalEngine(make_cfg()).evaluate(meme)
+        plan_meme = plan_dynamic_targets(0.001, meme, category="MEME", rug=clean_rug, signal=sig)
+        plan_util = plan_dynamic_targets(0.001, util, category="UTILITY", rug=risky_rug)
+        self.assertEqual(len(plan_meme.targets), 3)
+        self.assertGreater(plan_meme.targets[1].multiple, plan_util.targets[1].multiple)
+        self.assertLess(plan_util.stop_loss_pct, 18.0)
+
+        # Ensure bot stores dynamic plan on opened position
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = make_cfg(data_file=os.path.join(tmp, "dyn.json"), target_mode="dynamic")
+            bot = MemeCoinBot(cfg, FakeClient())
+            res = bot.researcher.research(meme, clean_rug)
+            dec = Decision(meme.mint, meme.symbol, "ENTER", 85.0, ["ok"], [], meme, clean_rug, res, signal=sig)
+            pos = bot.execute_buy(dec, 1.0)
+            self.assertEqual(pos.target_mode, "dynamic")
+            self.assertEqual(len(pos.targets), 3)
+            self.assertGreater(pos.stop_loss_pct, 0)
+
+    def test_momentum_fade_profit_lock_and_strict_mode(self):
+        cfg = make_cfg(momentum_fade_exit=True, momentum_fade_min_mult=1.18, strict_mode=True, min_txns_5m=12)
+        pos = Position(
+            mint="M", symbol="X", pair_address="P", quote_symbol="USD",
+            entry_price=1.0, entry_amount=10.0, entry_tokens=10.0, remaining_tokens=10.0,
+            peak_liquidity_usd=80_000, initial_liquidity_usd=80_000,
+            targets=build_targets(1.0, cfg.ladder),
+        )
+        fade_snap = make_snap(liquidity_usd=80_000, buys_5m=12, sells_5m=20, price_change_5m_pct=-9.0)
+        res = PositionMonitor(cfg).check(pos, 1.25, fade_snap, None)
+        self.assertIsNotNone(res)
+        self.assertEqual(res["action"], "MOMENTUM_EXIT")
+        self.assertIn("PROFIT LOCK", res["reason"])
+
+        # Strict mode blocks thin single-wallet candles and CHASING signals
+        thin_snap = make_snap(buys_5m=3, sells_5m=1)
+        rug = RugReport(mint=thin_snap.mint, score=5, verdict="SAFE")
+        from core.models import ResearchReport
+        from core.signal_engine import SignalReport
+
+        research = ResearchReport(mint=thin_snap.mint, score=80, verdict="SOLID")
+        chase_sig = SignalReport(mint=thin_snap.mint, score=40, bias="CHASING")
+        vetoes = RiskGuard(cfg).evaluate_vetoes(thin_snap, {"balance": 100}, rug, research, signal=chase_sig)
+        self.assertTrue(any("thin 5m activity" in v for v in vetoes))
+        self.assertTrue(any("CHASING" in v for v in vetoes))
 
 
 if __name__ == "__main__":

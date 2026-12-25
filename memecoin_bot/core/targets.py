@@ -38,20 +38,23 @@ def check_exits(
     if position.status != "OPEN" or current_price <= 0 or position.entry_price <= 0:
         return []
 
+    sl_pct = float(getattr(position, "stop_loss_pct", 0.0) or cfg.stop_loss_pct)
+    be_pct = float(getattr(position, "breakeven_trigger_pct", 0.0) or getattr(cfg, "breakeven_trigger_pct", 0.0))
+    trail_pct = float(getattr(position, "trailing_stop_pct", 0.0) or cfg.trailing_stop_pct)
+
     multiple = current_price / position.entry_price
     if current_price > position.peak_price:
         position.peak_price = current_price
     if multiple >= cfg.trailing_activation_multiple:
         position.trailing_active = True
 
-    breakeven_pct = float(getattr(cfg, "breakeven_trigger_pct", 0.0))
-    if breakeven_pct > 0 and multiple >= (1.0 + breakeven_pct / 100.0):
+    if be_pct > 0 and multiple >= (1.0 + be_pct / 100.0):
         position.breakeven_active = True
 
     actions: list[dict[str, Any]] = []
 
     # 1. Stop loss (hard floor) - only if no TP is hit at this price.
-    stop_price = position.entry_price * (1.0 - cfg.stop_loss_pct / 100.0)
+    stop_price = position.entry_price * (1.0 - sl_pct / 100.0)
     if current_price <= stop_price:
         actions.append(
             {
@@ -59,12 +62,12 @@ def check_exits(
                 "sell_pct": 100.0,
                 "multiple": round(multiple, 3),
                 "price": current_price,
-                "reason": f"stop loss at -{cfg.stop_loss_pct:.0f}% (${stop_price:.8f})",
+                "reason": f"stop loss at -{sl_pct:.0f}% (${stop_price:.8f})",
             }
         )
         return actions
 
-    # 1b. Breakeven stop: once winner hit +breakeven_pct, protect entry + small fee buffer.
+    # 1b. Breakeven stop: once winner hit +be_pct, protect entry + small fee buffer.
     be_active = bool(getattr(position, "breakeven_active", False))
     be_price = position.entry_price * 1.006
     if be_active and current_price <= be_price and not any(t.hit for t in position.targets):
@@ -74,7 +77,7 @@ def check_exits(
                 "sell_pct": 100.0,
                 "multiple": round(multiple, 3),
                 "price": current_price,
-                "reason": f"breakeven stop after +{breakeven_pct:.0f}% peak",
+                "reason": f"breakeven stop after +{be_pct:.0f}% peak",
             }
         )
         return actions
@@ -109,7 +112,7 @@ def check_exits(
     if (
         position.trailing_active
         and position.peak_price > position.entry_price
-        and current_price <= position.peak_price * (1.0 - cfg.trailing_stop_pct / 100.0)
+        and current_price <= position.peak_price * (1.0 - trail_pct / 100.0)
     ):
         actions.append(
             {
@@ -117,7 +120,7 @@ def check_exits(
                 "sell_pct": 100.0,
                 "multiple": round(multiple, 3),
                 "price": current_price,
-                "reason": f"trailing stop -{cfg.trailing_stop_pct:.0f}% from peak {position.peak_price:.8f}",
+                "reason": f"trailing stop -{trail_pct:.0f}% from peak {position.peak_price:.8f}",
             }
         )
 

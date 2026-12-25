@@ -146,7 +146,7 @@ class DiscoveryModule:
 
     def collect_addresses(self) -> list[tuple[str, str]]:
         found: list[tuple[str, str]] = []
-        for path in ("/token-boosts/top/v1", "/token-profiles/latest/v1"):
+        for path in ("/token-boosts/latest/v1", "/token-boosts/top/v1", "/token-profiles/latest/v1"):
             try:
                 data = self.client.get(DEXSCREENER + path)
                 if isinstance(data, list):
@@ -209,10 +209,15 @@ class DiscoveryModule:
                     log.warning("Pair fetch failed (%s batch %d): %s", chain, i // batch_size + 1, exc)
         return snapshots
 
-    def fetch_pair_by_address(self, pair_address: str, chain_id: str | None = None) -> TokenSnapshot | None:
+    def fetch_pair_by_address(
+        self, pair_address: str, chain_id: str | None = None, *, cache: bool = True
+    ) -> TokenSnapshot | None:
         chain = (chain_id or self.primary_chain).lower()
         try:
-            data = self.client.get(f"{DEXSCREENER}/latest/dex/pairs/{chain}/{pair_address}")
+            data = self.client.get(
+                f"{DEXSCREENER}/latest/dex/pairs/{chain}/{pair_address}",
+                cache=cache,
+            )
             pairs = (data or {}).get("pair") or (data or {}).get("pairs") or []
             if isinstance(pairs, dict):
                 pairs = [pairs]
@@ -227,7 +232,7 @@ class DiscoveryModule:
             for other in sorted(self.allowed_chains):
                 if other == chain:
                     continue
-                snap = self.fetch_pair_by_address(pair_address, other)
+                snap = self.fetch_pair_by_address(pair_address, other, cache=cache)
                 if snap:
                     return snap
         return None

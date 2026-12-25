@@ -58,6 +58,7 @@ class EntryGate:
             rug,
             research,
             whale=whale,
+            signal=signal,
             max_rug_override=max_rug_override,
             min_research_override=min_research_override,
         )

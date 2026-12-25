@@ -116,30 +116,35 @@ class Config:
     min_pair_age_minutes: float = env_float("MIN_PAIR_AGE_MINUTES", 3)
     max_pair_age_hours: float = env_float("MAX_PAIR_AGE_HOURS", 72)
     max_candidates_per_scan: int = max(1, env_int("MAX_CANDIDATES_PER_SCAN", 20))
-    scan_interval_seconds: int = max(10, env_int("SCAN_INTERVAL_SECONDS", 60))
-    monitor_interval_seconds: int = max(5, env_int("MONITOR_INTERVAL_SECONDS", 20))
-    cache_ttl_seconds: int = max(5, env_int("CACHE_TTL_SECONDS", 45))
+    scan_interval_seconds: int = max(10, env_int("SCAN_INTERVAL_SECONDS", 30))
+    monitor_interval_seconds: int = max(5, env_int("MONITOR_INTERVAL_SECONDS", 10))
+    cache_ttl_seconds: int = max(5, env_int("CACHE_TTL_SECONDS", 12))
 
     # Rug / research / entry gates
     max_rug_score: float = env_float("MAX_RUG_SCORE", 30)  # Rugcheck risk score (0 safe, 100 risky)
     min_research_score: float = env_float("MIN_RESEARCH_SCORE", 55)
-    min_entry_score: float = env_float("MIN_ENTRY_SCORE", 70)
+    min_entry_score: float = env_float("MIN_ENTRY_SCORE", 72)
     watch_entry_score: float = env_float("WATCH_ENTRY_SCORE", 58)
     max_top10_holder_pct: float = env_float("MAX_TOP10_HOLDER_PCT", 45)
     max_top_wallet_pct: float = env_float("MAX_TOP_WALLET_PCT", 10)
     max_clip_pct: float = env_float("MAX_CLIP_PCT", 45.0)
     max_price_change_15m_pct: float = env_float("MAX_PRICE_CHANGE_15M_PCT", 120)
-    max_price_change_5m_pct: float = env_float("MAX_PRICE_CHANGE_5M_PCT", 120)
+    max_price_change_5m_pct: float = env_float("MAX_PRICE_CHANGE_5M_PCT", 65)
     min_buy_sell_ratio: float = env_float("MIN_BUY_SELL_RATIO", 1.05)
+    min_txns_5m: int = max(0, env_int("MIN_TXNS_5M", 12))
+    strict_mode: bool = env_bool("STRICT_MODE", True)
     blacklist_hours: float = env_float("BLACKLIST_HOURS", 24)
     performance_guard_enabled: bool = env_bool("PERFORMANCE_GUARD_ENABLED", True)
 
-    # Take-profit ladder & exits ("different x")
+    # Take-profit ladder & dynamic exits ("target of its choice", e.g. 1.91x)
+    target_mode: str = env_str("TARGET_MODE", "dynamic").lower()  # dynamic | fixed
     take_profit_ladder: str = env_str("TAKE_PROFIT_LADDER", "2:25,3:25,5:25,10:25")
     stop_loss_pct: float = env_float("STOP_LOSS_PCT", 18)  # -18% hard stop from entry
-    breakeven_trigger_pct: float = env_float("BREAKEVEN_TRIGGER_PCT", 35)  # move stop to breakeven after +35%
-    trailing_stop_pct: float = env_float("TRAILING_STOP_PCT", 25)  # after first TP
-    trailing_activation_multiple: float = env_float("TRAILING_ACTIVATION_MULTIPLE", 1.8)
+    breakeven_trigger_pct: float = env_float("BREAKEVEN_TRIGGER_PCT", 25)  # move stop to breakeven
+    trailing_stop_pct: float = env_float("TRAILING_STOP_PCT", 16)  # after first TP
+    trailing_activation_multiple: float = env_float("TRAILING_ACTIVATION_MULTIPLE", 1.5)
+    momentum_fade_exit: bool = env_bool("MOMENTUM_FADE_EXIT", True)
+    momentum_fade_min_mult: float = env_float("MOMENTUM_FADE_MIN_MULT", 1.18)
     max_hold_hours_stagnant: float = env_float("MAX_HOLD_HOURS_STAGNANT", 0)  # 0 = disabled
     close_on_final_rung: bool = env_bool("CLOSE_ON_FINAL_RUNG", True)
     journal_file: str = env_str("JOURNAL_FILE", "")

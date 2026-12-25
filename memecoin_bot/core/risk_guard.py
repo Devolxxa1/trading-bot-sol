@@ -29,6 +29,7 @@ class RiskGuard:
         rug: RugReport,
         research: ResearchReport,
         whale: Any | None = None,
+        signal: Any | None = None,
         *,
         max_rug_override: float | None = None,
         min_research_override: float | None = None,
@@ -72,6 +73,18 @@ class RiskGuard:
             vetoes.append(f"5m volume ${snap.volume_5m_usd:,.0f} below minimum")
         if snap.buy_sell_ratio_5m < self.cfg.min_buy_sell_ratio:
             vetoes.append(f"sell pressure (buy/sell {snap.buy_sell_ratio_5m:.2f})")
+
+        # Strict smart filters: block thin single-wallet candles & chasing/bearish signals
+        strict = bool(getattr(self.cfg, "strict_mode", False))
+        min_txns = int(getattr(self.cfg, "min_txns_5m", 0))
+        if strict and min_txns > 0 and (snap.buys_5m + snap.sells_5m) < min_txns:
+            vetoes.append(f"thin 5m activity ({snap.buys_5m + snap.sells_5m} < {min_txns} txns)")
+        if strict and signal is not None:
+            bias = str(getattr(signal, "bias", "")).upper()
+            if bias == "CHASING":
+                vetoes.append("signal CHASING: wait for pullback")
+            elif bias == "BEARISH":
+                vetoes.append("signal BEARISH: momentum against entry")
 
         max_spike = float(getattr(self.cfg, "max_price_change_5m_pct", self.cfg.max_price_change_15m_pct))
         if snap.price_change_5m_pct > max_spike:

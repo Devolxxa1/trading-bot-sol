@@ -50,6 +50,7 @@ AUTO
 /pause | /resume
 
 RULES
+/targets <dynamic|fixed> - adaptive targets vs fixed ladder
 /ladder <2:25,3:25,5:25,10:25>
 /blacklist <token>
 
@@ -500,6 +501,17 @@ class TelegramController:
             if cmd == "/resume":
                 self.paused = False
                 return "▶️ Resumed."
+            if cmd == "/targets":
+                if not args:
+                    return f"Target mode: {getattr(self.core_cfg, 'target_mode', 'dynamic').upper()}"
+                mode = args[0].lower()
+                if mode not in {"dynamic", "fixed"}:
+                    return "Usage: /targets <dynamic|fixed>"
+                self.core_cfg.target_mode = mode
+                return (
+                    f"Target mode set to {mode.upper()} "
+                    + ("(adaptive targets like 1.38x / 1.91x / 2.84x per coin)." if mode == "dynamic" else f"(fixed ladder {self.core_cfg.take_profit_ladder}).")
+                )
             if cmd == "/ladder":
                 if not args:
                     return f"Current ladder: {self.core_cfg.take_profit_ladder}"

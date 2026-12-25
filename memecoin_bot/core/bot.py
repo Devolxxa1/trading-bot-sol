@@ -22,6 +22,7 @@ from typing import Any
 from config import CFG
 from core.classifier import classify
 from core.discovery import DiscoveryModule
+from core.dynamic_targets import plan_dynamic_targets
 from core.entry_gate import EntryGate
 from core.executor import make_executor, quote_price_usd
 from core.journal import DeskJournal
@@ -106,13 +107,36 @@ class MemeCoinBot:
                 rug_ok=True,
                 reason="entry gate approved",
             )
-            position = self.portfolio.record_buy(fill, decision.snapshot)
+            t_mode = str(getattr(self.cfg, "target_mode", "dynamic")).lower()
+            plan = None
+            if t_mode == "dynamic":
+                plan = plan_dynamic_targets(
+                    fill.price_quote,
+                    decision.snapshot,
+                    category=getattr(decision, "category", "MEME"),
+                    rug=decision.rug,
+                    whale=getattr(decision, "whale", None),
+                    signal=getattr(decision, "signal", None),
+                    base_stop_loss_pct=float(self.cfg.stop_loss_pct),
+                    base_breakeven_pct=float(getattr(self.cfg, "breakeven_trigger_pct", 25.0)),
+                    base_trailing_pct=float(self.cfg.trailing_stop_pct),
+                )
+            position = self.portfolio.record_buy(
+                fill,
+                decision.snapshot,
+                custom_targets=plan.targets if plan else None,
+                target_mode="dynamic" if plan else "fixed",
+                stop_loss_pct=plan.stop_loss_pct if plan else 0.0,
+                breakeven_trigger_pct=plan.breakeven_trigger_pct if plan else 0.0,
+                trailing_stop_pct=plan.trailing_stop_pct if plan else 0.0,
+            )
             position.category = getattr(decision, "category", "MEME")
             self.portfolio.save()
             self._last_rug_check[position.mint] = time.time()
+            plan_note = f" | dynamic ({'; '.join(plan.rationale[:3])})" if plan else " | fixed ladder"
             self.journal.record(
                 "SNIPER",
-                f"BUY {position.symbol} ${fill.amount_quote:.2f} @ {position.entry_price_usd:.8f} (score {decision.score:.0f})",
+                f"BUY {position.symbol} ${fill.amount_quote:.2f} @ {position.entry_price_usd:.8f} (score {decision.score:.0f}){plan_note}",
                 status="ACTIVE",
                 detail=f"Bought {position.symbol}",
                 increment=True,
@@ -120,7 +144,7 @@ class MemeCoinBot:
             self.notifier.trade(
                 f"✅ BOUGHT {position.symbol} ({getattr(position,'chain_id','?')})\n"
                 f"Amount: {fill.amount_quote:.4f} {self.cfg.quote_symbol} @ {position.entry_price_usd:.10f} USD\n"
-                f"Score: {decision.score:.0f} | Rug: {decision.rug.score:.0f} ({decision.rug.verdict})\n"
+                f"Score: {decision.score:.0f} | Rug: {decision.rug.score:.0f} ({decision.rug.verdict}){plan_note}\n"
                 f"Targets: {format_ladder(position)}",
                 card={
                     "side": "BUY",
@@ -322,7 +346,14 @@ class MemeCoinBot:
         now = time.time()
 
         for position in list(positions):
-            snap = self.discovery.fetch_pair_by_address(position.pair_address, getattr(position, "chain_id", None))
+            try:
+                snap = self.discovery.fetch_pair_by_address(
+                    position.pair_address, getattr(position, "chain_id", None), cache=False
+                )
+            except TypeError:
+                snap = self.discovery.fetch_pair_by_address(
+                    position.pair_address, getattr(position, "chain_id", None)
+                )
             if snap is None or snap.price_usd <= 0:
                 log.debug("No live price for %s (%s)", position.symbol, position.mint[:8])
                 continue
@@ -385,6 +416,7 @@ class MemeCoinBot:
             )
         return {
             "mode": self.cfg.mode,
+            "target_mode": getattr(self.cfg, "target_mode", "dynamic"),
             "quote_symbol": self.cfg.quote_symbol,
             "balance": round(self.portfolio.balance, 4),
             "starting_balance": self.cfg.paper_starting_balance,

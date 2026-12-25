@@ -56,6 +56,7 @@ def make_cfg(**overrides) -> Config:
         min_entry_score=70,
         watch_entry_score=58,
         take_profit_ladder="2:25,3:25,5:25,10:25",
+        target_mode="fixed",
         stop_loss_pct=35,
         trailing_stop_pct=25,
         trailing_activation_multiple=1.8,

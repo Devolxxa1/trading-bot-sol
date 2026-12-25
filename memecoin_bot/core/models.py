@@ -164,6 +164,10 @@ class Position:
     trailing_active: bool = False
     breakeven_active: bool = False
     category: str = "MEME"
+    target_mode: str = "fixed"
+    stop_loss_pct: float = 0.0
+    breakeven_trigger_pct: float = 0.0
+    trailing_stop_pct: float = 0.0
     status: str = "OPEN"  # OPEN | CLOSED
     closed_at: str = ""
     close_reason: str = ""

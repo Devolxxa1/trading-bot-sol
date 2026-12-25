@@ -214,7 +214,17 @@ class Portfolio:
             "peak_balance": float(self.state.get("peak_balance", self.balance)),
         }
 
-    def record_buy(self, fill: Fill, snap: TokenSnapshot) -> Position:
+    def record_buy(
+        self,
+        fill: Fill,
+        snap: TokenSnapshot,
+        *,
+        custom_targets=None,
+        target_mode: str = "fixed",
+        stop_loss_pct: float = 0.0,
+        breakeven_trigger_pct: float = 0.0,
+        trailing_stop_pct: float = 0.0,
+    ) -> Position:
         self.state["balance"] = self.balance - fill.amount_quote
         self._sync_peak()
         position = Position(
@@ -236,7 +246,11 @@ class Portfolio:
                 or (snap.info or {}).get("icon")
                 or ""
             ),
-            targets=build_targets(fill.price_quote, self.cfg.ladder),
+            target_mode=target_mode,
+            stop_loss_pct=stop_loss_pct,
+            breakeven_trigger_pct=breakeven_trigger_pct,
+            trailing_stop_pct=trailing_stop_pct,
+            targets=custom_targets if custom_targets is not None else build_targets(fill.price_quote, self.cfg.ladder),
             history=[{"side": "BUY", **fill.__dict__}],
         )
         self.state.setdefault("positions", []).append(position)

@@ -100,7 +100,11 @@ def background_loop(controller: TelegramController) -> None:
                 if snap is None:
                     continue
                 profile = classify(snap)
-                rug = controller.bot.rug_scanner.check(pos.mint, snap)
+                rug = None
+                last_rc = controller.bot._last_rug_check.get(pos.mint, 0.0)
+                if time.time() - last_rc >= controller.core_cfg.rug_rescore_minutes * 60:
+                    rug = controller.bot.rug_scanner.check(pos.mint, snap)
+                    controller.bot._last_rug_check[pos.mint] = time.time()
                 advice = advise_hold(
                     pos, snap.price_usd / quote_usd, snap, profile, rug, controller.core_cfg
                 )
@@ -121,12 +125,12 @@ def background_loop(controller: TelegramController) -> None:
                 logging.info("Auto-scan running (autotrade=%s)", controller.autotrade)
                 controller.bot.scan_once(execute=True)
 
-            time.sleep(max(10, controller.cfg.monitor_interval_seconds))
+            time.sleep(max(5, controller.cfg.monitor_interval_seconds))
         except KeyboardInterrupt:
             break
         except Exception:
             logging.exception("Background monitor failed")
-            time.sleep(max(10, controller.cfg.monitor_interval_seconds))
+            time.sleep(max(5, controller.cfg.monitor_interval_seconds))
 
 
 def start_health_server(controller: TelegramController) -> None:

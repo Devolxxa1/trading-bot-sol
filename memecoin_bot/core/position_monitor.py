@@ -73,6 +73,29 @@ class PositionMonitor:
                 triggers.append("new critical rug flag on re-check")
 
         if not triggers:
+            # Smart momentum-fade profit lock: don't round-trip a solid winner when sellers take over.
+            fade_enabled = bool(getattr(self.cfg, "momentum_fade_exit", False))
+            fade_min_mult = float(getattr(self.cfg, "momentum_fade_min_mult", 1.18))
+            mult = current_price / position.entry_price if position.entry_price > 0 else 0.0
+            if (
+                fade_enabled
+                and snap is not None
+                and mult >= fade_min_mult
+                and (snap.buys_5m + snap.sells_5m) >= 15
+                and snap.buy_sell_ratio_5m < 0.72
+                and snap.price_change_5m_pct <= -6.0
+            ):
+                reason = (
+                    f"PROFIT LOCK: momentum faded at {mult:.2f}x "
+                    f"(b/s {snap.buy_sell_ratio_5m:.2f}, 5m {snap.price_change_5m_pct:.1f}%)"
+                )
+                log.info("%s %s -> %s", position.symbol, position.mint[:8], reason)
+                return {
+                    "action": "MOMENTUM_EXIT",
+                    "sell_pct": 100.0,
+                    "reason": reason,
+                    "triggers": [reason],
+                }
             return None
 
         reason = "RUG EXIT: " + "; ".join(triggers[:4])
