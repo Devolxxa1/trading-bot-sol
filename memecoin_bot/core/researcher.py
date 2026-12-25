@@ -11,6 +11,7 @@ social presence and price structure into a 0-100 quality score.
 from __future__ import annotations
 
 import logging
+import time
 from typing import Any
 
 from config import CFG
@@ -27,36 +28,47 @@ def _clamp(value: float, low: float = 0.0, high: float = 100.0) -> float:
 
 
 class ResearchModule:
-    def __init__(self, client: ApiClient | None = None, cfg=None):
+    def __init__(self, client: ApiClient | None = None, cfg=None, profile_ttl_seconds: float = 300.0):
         self.client = client or ApiClient()
         self.cfg = cfg or CFG
         self._profiles: dict[str, dict[str, str]] | None = None
+        self._profiles_loaded_at: float = 0.0
+        self._profile_ttl: float = profile_ttl_seconds
 
     def load_profiles(self, force: bool = False) -> dict[str, dict[str, str]]:
-        if self._profiles is not None and not force:
+        now = time.time()
+        if self._profiles is not None and not force and (now - self._profiles_loaded_at) < self._profile_ttl:
             return self._profiles
         profiles: dict[str, dict[str, str]] = {}
         try:
             data = self.client.get(f"{DEXSCREENER}/token-profiles/latest/v1")
             if isinstance(data, list):
                 for item in data:
-                    if not isinstance(item, dict) or str(item.get("chainId", "")).lower() != "solana":
+                    if not isinstance(item, dict):
                         continue
-                    mint = str(item.get("tokenAddress") or "")
+                    chain = str(item.get("chainId", "")).lower().strip()
+                    mint = str(item.get("tokenAddress") or "").strip()
+                    if not mint:
+                        continue
                     socials: dict[str, str] = {}
                     for link in item.get("links") or []:
                         if isinstance(link, dict) and link.get("url"):
                             socials[str(link.get("type") or "link").lower()] = str(link["url"])
                     if item.get("websiteUrl"):
                         socials.setdefault("website", str(item["websiteUrl"]))
-                    profiles[mint] = socials
+                    profiles[f"{chain}:{mint.lower()}"] = socials
+                    if chain == "solana":
+                        profiles.setdefault(mint, socials)
         except Exception as exc:
             log.debug("Token profiles unavailable: %s", exc)
         self._profiles = profiles
+        self._profiles_loaded_at = now
         return profiles
 
     def _extract_socials(self, snap: TokenSnapshot) -> dict[str, str]:
-        socials = dict(self.load_profiles().get(snap.mint, {}))
+        profiles = self.load_profiles()
+        chain_key = f"{getattr(snap, 'chain_id', 'solana').lower()}:{snap.mint.lower()}"
+        socials = dict(profiles.get(chain_key) or profiles.get(snap.mint, {}))
         info = snap.info or {}
         for site in info.get("websites") or []:
             if isinstance(site, dict) and site.get("url"):

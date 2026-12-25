@@ -102,6 +102,9 @@ class Decision:
     snapshot: TokenSnapshot | None = None
     rug: RugReport | None = None
     research: ResearchReport | None = None
+    whale: Any = None
+    signal: Any = None
+    category: str = "MEME"
     decided_at: str = field(default_factory=utc_now)
 
     @property
@@ -114,12 +117,15 @@ class Decision:
             "symbol": self.symbol,
             "action": self.action,
             "score": round(self.score, 1),
+            "category": self.category,
             "reasons": self.reasons,
             "vetoes": self.vetoes,
             "decided_at": self.decided_at,
             "snapshot": self.snapshot.to_dict() if self.snapshot else None,
             "rug": self.rug.to_dict() if self.rug else None,
             "research": self.research.to_dict() if self.research else None,
+            "whale": self.whale.to_dict() if hasattr(self.whale, "to_dict") else self.whale,
+            "signal": self.signal.to_dict() if hasattr(self.signal, "to_dict") else self.signal,
         }
 
 
@@ -156,6 +162,8 @@ class Position:
     peak_liquidity_usd: float = 0.0
     initial_liquidity_usd: float = 0.0
     trailing_active: bool = False
+    breakeven_active: bool = False
+    category: str = "MEME"
     status: str = "OPEN"  # OPEN | CLOSED
     closed_at: str = ""
     close_reason: str = ""

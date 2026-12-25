@@ -44,6 +44,10 @@ def check_exits(
     if multiple >= cfg.trailing_activation_multiple:
         position.trailing_active = True
 
+    breakeven_pct = float(getattr(cfg, "breakeven_trigger_pct", 0.0))
+    if breakeven_pct > 0 and multiple >= (1.0 + breakeven_pct / 100.0):
+        position.breakeven_active = True
+
     actions: list[dict[str, Any]] = []
 
     # 1. Stop loss (hard floor) - only if no TP is hit at this price.
@@ -60,17 +64,37 @@ def check_exits(
         )
         return actions
 
+    # 1b. Breakeven stop: once winner hit +breakeven_pct, protect entry + small fee buffer.
+    be_active = bool(getattr(position, "breakeven_active", False))
+    be_price = position.entry_price * 1.006
+    if be_active and current_price <= be_price and not any(t.hit for t in position.targets):
+        actions.append(
+            {
+                "type": "BREAKEVEN_STOP",
+                "sell_pct": 100.0,
+                "multiple": round(multiple, 3),
+                "price": current_price,
+                "reason": f"breakeven stop after +{breakeven_pct:.0f}% peak",
+            }
+        )
+        return actions
+
     # 2. Staged take-profit rungs.
-    for target in position.targets:
+    close_final = bool(getattr(cfg, "close_on_final_rung", False))
+    last_idx = len(position.targets) - 1
+    for idx, target in enumerate(position.targets):
         if target.hit:
             continue
         if current_price >= target.trigger_price:
             target.hit = True
             target.hit_at = utc_now()
+            sell_pct = target.sell_pct if target.sell_pct > 0 else _auto_rung_pct(position.targets)
+            if close_final and idx == last_idx:
+                sell_pct = 100.0
             actions.append(
                 {
                     "type": "TP",
-                    "sell_pct": target.sell_pct if target.sell_pct > 0 else _auto_rung_pct(position.targets),
+                    "sell_pct": sell_pct,
                     "multiple": target.multiple,
                     "price": current_price,
                     "reason": f"take-profit {target.multiple:g}x hit",

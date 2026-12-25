@@ -23,14 +23,20 @@ from tgcore.hold_advisor import advise_hold
 
 log = logging.getLogger("tg_bot.handler")
 
-HELP = """🤖 *Trading Bot (DEMO | Real Prices)*
+HELP = """🤖 *10-Agent Trading Bot (DEMO | Real Prices)*
 
 PORTFOLIO
 /balance - balance + open value
 /positions - open trades
 /hold [token] - HOLD | TRIM | EXIT
 /status - mode, risk, PnL
+/stats - win rate, expectancy, drawdown
 /setbalance <usd> - set demo balance
+
+10-AGENT DESK
+/agents - all 10 agents + live status tags
+/log [n] - recent desk event journal
+/risk - active risk limits & top vetoes
 
 TRADE
 /buy <token|address> [usd]
@@ -47,7 +53,8 @@ RULES
 /ladder <2:25,3:25,5:25,10:25>
 /blacklist <token>
 
-Mode: paper demo (real market prices). Telegram alerts: buys/sells/wins/losses only."""
+Live desk UI: /dashboard on the bot server.
+Mode: paper demo (real market prices)."""
 
 
 class TelegramNotifier:
@@ -202,8 +209,18 @@ class TelegramController:
             return f"Insufficient balance ({self.bot.portfolio.balance:.4f} {self.core_cfg.quote_symbol}). Use /setbalance in paper mode."
 
         rug = self.bot.rug_scanner.check(mint, snap)
+        whale = self.bot.whale_watcher.analyze(snap, rug)
         research = self.bot.researcher.research(snap, rug)
-        decision = self.bot.entry_gate.evaluate(snap, self.bot.portfolio.gate_context(), rug, research)
+        signal = self.bot.signal_engine.evaluate(snap, record=False)
+        decision = self.bot.entry_gate.evaluate(
+            snap,
+            self.bot.portfolio.gate_context(),
+            rug,
+            research,
+            whale=whale,
+            signal=signal,
+            category=profile.category,
+        )
 
         vetoes = list(decision.vetoes)
         max_rug = float(getattr(profile, "max_rug_score", self.core_cfg.max_rug_score))
@@ -217,8 +234,6 @@ class TelegramController:
             return f"⛔ BLOCKED BUY ({snap.symbol})\n" + "\n".join(f"- {v}" for v in vetoes[:8])
 
         decision.action = "ENTER"
-        # Honor explicit user amount; otherwise use risk-based sizing.
-        self.core_cfg.trade_amount = amount
         if force:
             # Manual override: still paper/demo, but bypass rug gate for this one buy.
             try:
@@ -227,7 +242,16 @@ class TelegramController:
                     return "Amount must be > 0."
                 fill = self.bot.executor.buy(snap, size, self._quote_usd(), rug_ok=True, reason="manual forcebuy")
                 pos = self.bot.portfolio.record_buy(fill, snap)
+                pos.category = profile.category
+                self.bot.portfolio.save()
                 self.bot._last_rug_check[pos.mint] = __import__('time').time()
+                self.bot.journal.record(
+                    "SNIPER",
+                    f"FORCEBUY {pos.symbol} ${fill.amount_quote:.2f}",
+                    status="WARN",
+                    detail=f"Forcebuy {pos.symbol}",
+                    increment=True,
+                )
                 self.bot.notifier.trade(
                     f"✅ BOUGHT {pos.symbol} ({getattr(pos,'chain_id','?')})\n"
                     f"Amount: {fill.amount_quote:.4f} {self.core_cfg.quote_symbol} @ {pos.entry_price_usd:.10f} USD\n"
@@ -249,7 +273,8 @@ class TelegramController:
             except Exception as exc:
                 return f"Buy failed: {exc}"
         else:
-            pos = self.bot.execute_buy(decision, self._quote_usd())
+            # Pass size_override instead of mutating global self.core_cfg.trade_amount.
+            pos = self.bot.execute_buy(decision, self._quote_usd(), size_override=amount)
         if pos is None:
             return "Buy failed (see logs)."
         return (
@@ -371,25 +396,50 @@ class TelegramController:
             return f"No active pair found for {mint} on {chain_id}."
         profile = classify(snap)
         rug = self.bot.rug_scanner.check(mint, snap)
+        whale = self.bot.whale_watcher.analyze(snap, rug)
         lines = [
             f"🔬 *{snap.symbol}* — {profile.category} ({profile.rationale})\n"
             f"Price ${snap.price_usd:.10f} | Liq ${snap.liquidity_usd:,.0f} | "
             f"5m vol ${snap.volume_5m_usd:,.0f} | buy/sell {snap.buy_sell_ratio_5m:.2f}\n"
-            f"Rug: {rug.verdict} ({rug.score:.0f}/100)",
+            f"RUG: {rug.verdict} ({rug.score:.0f}/100)\n"
+            f"WHALE: {whale.verdict} (top1 {whale.top1_holder_pct:.1f}%, top10 {whale.top10_holder_pct:.1f}%)",
         ]
         lines.extend(f"  ! {f}" for f in rug.flags[:4])
+        lines.extend(f"  ! whale: {f}" for f in whale.flags[:2])
         if rug_only:
             return "\n".join(lines)
         research = self.bot.researcher.research(snap, rug)
+        signal = self.bot.signal_engine.evaluate(snap, record=False)
         decision = self.bot.entry_gate.evaluate(
-            snap, self.bot.portfolio.gate_context(), rug, research
+            snap,
+            self.bot.portfolio.gate_context(),
+            rug,
+            research,
+            whale=whale,
+            signal=signal,
+            category=profile.category,
         )
         lines.append(
-            f"Research: {research.verdict} ({research.score:.0f}/100)\n"
-            f"Breakdown: {research.breakdown}\n"
-            f"Entry: {decision.action} ({decision.score:.0f})"
+            f"SHILL/Research: {research.verdict} ({research.score:.0f}/100)\n"
+            f"SIGNAL: {signal.bias} ({signal.score:.0f}/100, obs={signal.observations})\n"
+            f"SNIPER: {decision.action} ({decision.score:.0f})"
         )
         lines.extend(f"  x {v}" for v in decision.vetoes[:3])
+        return "\n".join(lines)
+
+    def cmd_risk(self) -> str:
+        l = self.bot.risk_guard.limits_summary()
+        top_v = self.bot.journal.top_vetoes(5)
+        lines = [
+            "🛡 RISK Limits",
+            f"Max clip: {l['max_clip_pct']:.0f}% | Top wallet cap: <= {l['max_top_wallet_pct']:.0f}%",
+            f"Mint / Freeze: {l['mint_freeze']}",
+            f"Hard stop: {l['hard_stop_pct']:.0f}% | Breakeven: +{l['breakeven_pct']:.0f}%",
+            f"Daily loss cap: {l['max_daily_loss_pct']:.1f}% | Auto-kill: {l['max_drawdown_pct']:.0f}% DD",
+        ]
+        if top_v:
+            lines.append("Top vetoes:")
+            lines.extend(f"  - {k}: {v}" for k, v in top_v)
         return "\n".join(lines)
 
     def handle(self, text: str, chat_id: str = "") -> str:
@@ -408,6 +458,18 @@ class TelegramController:
                 return self.cmd_positions()
             if cmd == "/status":
                 return self.cmd_status()
+            if cmd == "/agents":
+                return self.bot.journal.format_agents()
+            if cmd == "/log" or cmd == "/journal":
+                n = 12
+                if args:
+                    try:
+                        n = max(1, min(40, int(args[0])))
+                    except ValueError:
+                        return "Usage: /log [1-40]"
+                return self.bot.journal.format_log(n)
+            if cmd == "/risk":
+                return self.cmd_risk()
             if cmd == "/hold":
                 return self.cmd_hold(args)
             if cmd == "/buy":

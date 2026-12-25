@@ -13,6 +13,7 @@ Setup:
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 import os
 import shutil
@@ -29,6 +30,7 @@ for stream in (sys.stdout, sys.stderr):
 
 from tg_config import BASE_DIR, TGConfig
 from tgcore.classifier import classify
+from tgcore.dashboard import DASHBOARD_HTML
 from tgcore.hold_advisor import advise_hold
 from tgcore.telegram_handler import TelegramController
 
@@ -129,19 +131,27 @@ def background_loop(controller: TelegramController) -> None:
 
 def start_health_server(controller: TelegramController) -> None:
     class Handler(BaseHTTPRequestHandler):
-        def _send(self, body: str, status: int = 200) -> None:
+        def _send(self, body: str, status: int = 200, content_type: str = "text/plain; charset=utf-8") -> None:
             data = body.encode("utf-8")
             self.send_response(status)
-            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()
             self.wfile.write(data)
 
         def do_GET(self):  # noqa: N802
-            if self.path in {"/", "/health"}:
+            path = self.path.split("?", 1)[0]
+            if path in {"/", "/health"}:
                 self._send("OK\n")
-            elif self.path == "/status":
+            elif path == "/status":
                 self._send(controller.bot.portfolio.summary() + "\n")
+            elif path == "/dashboard":
+                self._send(DASHBOARD_HTML, content_type="text/html; charset=utf-8")
+            elif path == "/api/state":
+                self._send(
+                    json.dumps(controller.bot.desk_state(), default=str),
+                    content_type="application/json; charset=utf-8",
+                )
             else:
                 self._send("Not found\n", 404)
 

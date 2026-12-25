@@ -126,15 +126,23 @@ class Config:
     min_entry_score: float = env_float("MIN_ENTRY_SCORE", 70)
     watch_entry_score: float = env_float("WATCH_ENTRY_SCORE", 58)
     max_top10_holder_pct: float = env_float("MAX_TOP10_HOLDER_PCT", 45)
+    max_top_wallet_pct: float = env_float("MAX_TOP_WALLET_PCT", 10)
+    max_clip_pct: float = env_float("MAX_CLIP_PCT", 45.0)
     max_price_change_15m_pct: float = env_float("MAX_PRICE_CHANGE_15M_PCT", 120)
+    max_price_change_5m_pct: float = env_float("MAX_PRICE_CHANGE_5M_PCT", 120)
     min_buy_sell_ratio: float = env_float("MIN_BUY_SELL_RATIO", 1.05)
     blacklist_hours: float = env_float("BLACKLIST_HOURS", 24)
+    performance_guard_enabled: bool = env_bool("PERFORMANCE_GUARD_ENABLED", True)
 
     # Take-profit ladder & exits ("different x")
     take_profit_ladder: str = env_str("TAKE_PROFIT_LADDER", "2:25,3:25,5:25,10:25")
-    stop_loss_pct: float = env_float("STOP_LOSS_PCT", 35)  # -35% from entry
+    stop_loss_pct: float = env_float("STOP_LOSS_PCT", 18)  # -18% hard stop from entry
+    breakeven_trigger_pct: float = env_float("BREAKEVEN_TRIGGER_PCT", 35)  # move stop to breakeven after +35%
     trailing_stop_pct: float = env_float("TRAILING_STOP_PCT", 25)  # after first TP
     trailing_activation_multiple: float = env_float("TRAILING_ACTIVATION_MULTIPLE", 1.8)
+    max_hold_hours_stagnant: float = env_float("MAX_HOLD_HOURS_STAGNANT", 0)  # 0 = disabled
+    close_on_final_rung: bool = env_bool("CLOSE_ON_FINAL_RUNG", True)
+    journal_file: str = env_str("JOURNAL_FILE", "")
 
     # Live rug-pull monitor on open positions
     rug_exit_liquidity_drop_pct: float = env_float("RUG_EXIT_LIQUIDITY_DROP_PCT", 40)

@@ -126,19 +126,23 @@ class Portfolio:
             "closed_trades": st["closed_trades"],
             "win_rate_pct": st["win_rate_pct"],
             "expectancy": st["expectancy"],
+            "recent_closed_trades": st["recent_closed_trades"],
+            "recent_win_rate_pct": st["recent_win_rate_pct"],
+            "recent_expectancy": st["recent_expectancy"],
             "net_pnl": st["net_pnl"],
         }
 
     def position_size_for(self, score: float = 0.0) -> float:
-        """Risk-based size: cap by configured trade_amount and risk-per-trade."""
+        """Risk-based size: cap by configured trade_amount, max_clip_pct and risk-per-trade."""
         bal = max(self.balance, 0.0)
         # Risk budget = equity * risk_per_trade_pct; assume stop distance ~= stop_loss_pct
-        stop_pct = max(float(getattr(self.cfg, "stop_loss_pct", 25.0)), 1.0) / 100.0
+        stop_pct = max(float(getattr(self.cfg, "stop_loss_pct", 18.0)), 1.0) / 100.0
         risk_budget = bal * (max(float(getattr(self.cfg, "risk_per_trade_pct", 1.0)), 0.1) / 100.0)
         risk_sized = risk_budget / stop_pct
-        # Hard caps: never exceed configured amount, risk budget, or available balance.
+        max_clip = bal * (max(float(getattr(self.cfg, "max_clip_pct", 45.0)), 1.0) / 100.0)
+        # Hard caps: never exceed configured amount, max clip, risk budget, or available balance.
         max_by_balance = max(0.0, bal - float(self.cfg.reserve_amount))
-        size = min(float(self.cfg.trade_amount), risk_sized, max_by_balance)
+        size = min(float(self.cfg.trade_amount), max_clip, risk_sized, max_by_balance)
         # Optional small confidence nudge only when score is very low.
         if score and score < 60:
             size *= 0.85
@@ -183,6 +187,15 @@ class Portfolio:
         expectancy = (win_rate/100.0 * avg_win) + ((1-win_rate/100.0) * avg_loss)
         best = max(pnls) if pnls else 0.0
         worst = min(pnls) if pnls else 0.0
+        # Rolling window (last 10 closed trades) so the performance guard can recover.
+        recent_closed = closed[-10:]
+        recent_pnls = [(p.realized_quote - p.entry_amount) for p in recent_closed]
+        recent_wins = [x for x in recent_pnls if x > 0]
+        recent_losses = [x for x in recent_pnls if x <= 0]
+        recent_wr = (len(recent_wins) / len(recent_closed) * 100.0) if recent_closed else 0.0
+        recent_aw = (sum(recent_wins) / len(recent_wins)) if recent_wins else 0.0
+        recent_al = (sum(recent_losses) / len(recent_losses)) if recent_losses else 0.0
+        recent_exp = (recent_wr / 100.0 * recent_aw) + ((1 - recent_wr / 100.0) * recent_al)
         return {
             "closed_trades": len(closed),
             "wins": len(wins),
@@ -192,6 +205,9 @@ class Portfolio:
             "avg_win": avg_win,
             "avg_loss": avg_loss,
             "expectancy": expectancy,
+            "recent_closed_trades": len(recent_closed),
+            "recent_win_rate_pct": recent_wr,
+            "recent_expectancy": recent_exp,
             "best_trade": best,
             "worst_trade": worst,
             "drawdown_pct": self.drawdown_pct(),
@@ -254,7 +270,7 @@ class Portfolio:
             position.status = "CLOSED"
             position.closed_at = utc_now()
             position.close_reason = reason or "fully exited"
-            self.state["positions"] = [p for p in self.open_positions if p.mint is not position.mint]
+            self.state["positions"] = [p for p in self.open_positions if p.mint != position.mint]
             self.state.setdefault("closed", []).append(position)
 
         self.save()
