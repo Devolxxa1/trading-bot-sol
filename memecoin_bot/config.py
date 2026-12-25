@@ -93,7 +93,7 @@ class Config:
         "QUOTE_MINT", "So11111111111111111111111111111111111111112"
     )  # wrapped SOL
     quote_symbol: str = env_str("QUOTE_SYMBOL", "USD")  # paper accounting currency
-    slippage_bps: int = env_int("SLIPPAGE_BPS", 500)  # 5%
+    slippage_bps: int = env_int("SLIPPAGE_BPS", 150)  # 1.5% per side (~3.6% round-trip w/ fees)
     priority_fee_lamports: int = env_int("PRIORITY_FEE_LAMPORTS", 200_000)
     paper_starting_balance: float = env_float("PAPER_STARTING_BALANCE", 1000.0)
 
@@ -107,7 +107,7 @@ class Config:
     max_consecutive_losses: int = max(1, env_int("MAX_CONSECUTIVE_LOSSES", 3))
     loss_cooldown_minutes: int = max(0, env_int("LOSS_COOLDOWN_MINUTES", 30))
     reserve_amount: float = env_float("RESERVE_AMOUNT", 5.0)  # USD reserved
-    min_trades_for_stats: int = max(1, env_int("MIN_TRADES_FOR_STATS", 5))
+    min_trades_for_stats: int = max(1, env_int("MIN_TRADES_FOR_STATS", 20))
 
     # Discovery filters
     min_liquidity_usd: float = env_float("MIN_LIQUIDITY_USD", 15_000)
@@ -134,7 +134,10 @@ class Config:
     min_txns_5m: int = max(0, env_int("MIN_TXNS_5M", 12))
     strict_mode: bool = env_bool("STRICT_MODE", True)
     blacklist_hours: float = env_float("BLACKLIST_HOURS", 24)
-    performance_guard_enabled: bool = env_bool("PERFORMANCE_GUARD_ENABLED", True)
+    # Default ON only in live mode; paper mode must keep trading to gather real stats.
+    performance_guard_enabled: bool = env_bool(
+        "PERFORMANCE_GUARD_ENABLED", env_str("MODE", "paper").lower() == "live"
+    )
 
     # Take-profit ladder & dynamic exits ("target of its choice", e.g. 1.91x)
     target_mode: str = env_str("TARGET_MODE", "dynamic").lower()  # dynamic | fixed

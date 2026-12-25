@@ -120,13 +120,13 @@ class RiskGuard:
         if float(portfolio.get("balance", self.cfg.trade_amount)) < self.cfg.trade_amount + self.cfg.reserve_amount:
             vetoes.append("insufficient balance")
 
-        # Recoverable performance guard: uses rolling window instead of permanent deadlock
+        # Recoverable performance guard: uses rolling window and never deadlocks paper data collection.
         closed_trades = int(portfolio.get("closed_trades", 0))
         recent_closed = int(portfolio.get("recent_closed_trades", closed_trades))
         expectancy = float(portfolio.get("recent_expectancy", portfolio.get("expectancy", 0.0)))
         win_rate = float(portfolio.get("recent_win_rate_pct", portfolio.get("win_rate_pct", 0.0)))
-        min_trades = int(getattr(self.cfg, "min_trades_for_stats", 5))
-        guard_enabled = bool(getattr(self.cfg, "performance_guard_enabled", True))
+        min_trades = int(getattr(self.cfg, "min_trades_for_stats", 20))
+        guard_enabled = bool(getattr(self.cfg, "performance_guard_enabled", False))
         if guard_enabled:
             if recent_closed >= min_trades and expectancy < 0:
                 vetoes.append(

@@ -254,6 +254,22 @@ class TenAgentDeskTests(unittest.TestCase):
         self.assertTrue(any("thin 5m activity" in v for v in vetoes))
         self.assertTrue(any("CHASING" in v for v in vetoes))
 
+    def test_paper_mode_does_not_deadlock_after_six_losses(self):
+        cfg = make_cfg(mode="paper", slippage_bps=150, min_trades_for_stats=20, performance_guard_enabled=False)
+        snap = make_snap()
+        rug = RugReport(mint=snap.mint, score=5, verdict="SAFE")
+        from core.models import ResearchReport
+
+        research = ResearchReport(mint=snap.mint, score=80, verdict="SOLID")
+        vetoes = RiskGuard(cfg).evaluate_vetoes(
+            snap,
+            {"balance": 100, "closed_trades": 6, "recent_closed_trades": 6, "recent_expectancy": -3.08},
+            rug,
+            research,
+        )
+        self.assertFalse(any("performance guard" in v for v in vetoes))
+        self.assertEqual(cfg.slippage_bps, 150)
+
 
 if __name__ == "__main__":
     unittest.main()
