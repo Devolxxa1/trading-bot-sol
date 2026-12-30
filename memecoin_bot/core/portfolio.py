@@ -113,6 +113,11 @@ class Portfolio:
         drawdown_pct = max(0.0, (peak - eq) / peak * 100.0)
         daily_loss = max(0.0, -float(daily.get("pnl", 0.0)))
         st = self.stats()
+        # Build recently_sold dict for re-entry cooldown
+        recently_sold = {}
+        for mint, info in self.state.get("recently_sold", {}).items():
+            if float(info.get("until", 0)) > now:
+                recently_sold[mint] = info
         return {
             "balance": self.balance,
             "equity": eq,
@@ -131,6 +136,7 @@ class Portfolio:
             "recent_win_rate_pct": st["recent_win_rate_pct"],
             "recent_expectancy": st["recent_expectancy"],
             "net_pnl": st["net_pnl"],
+            "recently_sold": recently_sold,
         }
 
     def position_size_for(self, score: float = 0.0) -> float:
